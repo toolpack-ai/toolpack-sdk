@@ -83,6 +83,16 @@ describe('Context native web.search HTTP integration', () => {
         await expect(webSearchTool.execute({ query: 'fixture' }, context(key))).rejects.toThrow('Context search key');
         expect(calls).toHaveLength(0);
     });
+    it.each(['', '   ', null])('keeps disabled credentials out of Context requests %j', async key => {
+        fixture();
+        await webSearchTool.execute({ query: 'fixture' }, context(key));
+        expect(calls.every(call => call.origin !== 'https://api.context.dev')).toBe(true);
+    });
+    it.each([0, 101, 1.5])('rejects unsupported Context result count %j before wire', async max_results => {
+        fixture();
+        await expect(webSearchTool.execute({ query: 'fixture', max_results }, context())).rejects.toThrow('Context search count');
+        expect(calls).toHaveLength(0);
+    });
     it('preserves Tavily precedence and never sends Context key there', async () => {
         fixture(); payload = { results: [{ title: 'Tavily', url: 'https://example.com', content: 'Tavily excerpt' }] };
         const ctx = context(); Object.assign(ctx.config.webSearch, { tavilyApiKey: 'synthetic-tavily' });
