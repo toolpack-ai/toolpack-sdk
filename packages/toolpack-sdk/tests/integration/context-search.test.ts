@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { initLogger } from '../../src/providers/provider-logger.js';
 import { createServer, type Server } from 'node:http';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,6 +8,7 @@ import { webSearchTool, loadToolsConfig, saveToolsConfig, DEFAULT_TOOLS_CONFIG }
 
 const KEY = 'synthetic-context-secret';
 const originalFetch = globalThis.fetch;
+const originalEnvironment = { ...process.env };
 let server: Server;
 let origin: string;
 let status = 200;
@@ -26,8 +28,13 @@ beforeAll(async () => {
     origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
 afterAll(async () => { await new Promise<void>(resolve => server.close(() => resolve())); });
-afterEach(() => { globalThis.fetch = originalFetch; });
+afterEach(() => { globalThis.fetch = originalFetch; process.env = { ...originalEnvironment }; initLogger({ enabled: false }); });
 function fixture() {
+    delete process.env.TOOLPACK_TAVILY_API_KEY;
+    delete process.env.TOOLPACK_BRAVE_API_KEY;
+    delete process.env.TOOLPACK_SDK_LOG_ENABLED;
+    delete process.env.TOOLPACK_SDK_LOG_FILE;
+    delete process.env.TOOLPACK_SDK_LOG_LEVEL;
     calls = [];
     status = 200;
     payload = { results: [{ title: 'Public fixture', url: 'https://example.com/page', description: 'Description', highlights: ['Query highlight'] }] };
@@ -84,7 +91,11 @@ describe('Context native web.search HTTP integration', () => {
         try {
             saveToolsConfig({ ...DEFAULT_TOOLS_CONFIG, additionalConfigurations: { webSearch: { contextDevApiKey: KEY, braveApiKey: '' }, sibling: { contextDevApiKey: 'different-synthetic-key' } } }, dir);
             const before = readFileSync(join(dir, 'toolpack.config.json'), 'utf8');
+            const logPath = join(dir, 'debug.log');
+            initLogger({ enabled: true, level: 'debug', filePath: logPath });
             const config = loadToolsConfig(dir);
+            expect(readFileSync(logPath, 'utf8')).not.toContain(KEY);
+            expect(readFileSync(logPath, 'utf8')).not.toContain('different-synthetic-key');
             expect(config.additionalConfigurations?.sibling.contextDevApiKey).toBe('different-synthetic-key');
             expect(JSON.parse(await webSearchTool.execute({ query: 'fixture' }, { ...context(), config: config.additionalConfigurations! }))[0].snippet).toBe('Query highlight');
             expect(calls[0].auth).toBe(`Bearer ${KEY}`);
