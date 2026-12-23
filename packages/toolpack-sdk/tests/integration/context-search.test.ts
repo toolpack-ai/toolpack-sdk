@@ -12,6 +12,7 @@ const originalEnvironment = { ...process.env };
 let server: Server;
 let origin: string;
 let status = 200;
+let delay = 0;
 let payload: unknown;
 let calls: { origin: string; path: string; auth: string | undefined; body: any }[];
 const context = (key: unknown = KEY) => ({ workspaceRoot: tmpdir(), config: { webSearch: { contextDevApiKey: key } }, log: () => {} });
@@ -21,7 +22,8 @@ beforeAll(async () => {
         let body = '';
         for await (const chunk of req) body += chunk;
         calls.push({ origin: req.headers['x-fixture-origin'] as string, path: req.url!, auth: req.headers.authorization, body: body.startsWith('{') ? JSON.parse(body) : body });
-        res.writeHead(status, { 'content-type': 'application/json' });
+        if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+        res.writeHead(req.url === '/sink' ? 200 : status, { 'content-type': 'application/json', ...(status === 302 && req.url !== '/sink' ? { location: '/sink' } : {}) });
         res.end(JSON.stringify(payload));
     });
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -36,7 +38,7 @@ function fixture() {
     delete process.env.TOOLPACK_SDK_LOG_FILE;
     delete process.env.TOOLPACK_SDK_LOG_LEVEL;
     calls = [];
-    status = 200;
+    status = 200; delay = 0;
     payload = { results: [{ title: 'Public fixture', url: 'https://example.com/page', description: 'Description', highlights: ['Query highlight'] }] };
     globalThis.fetch = async (input, init) => {
         const url = new URL(String(input));
@@ -61,9 +63,14 @@ describe('Context native web.search HTTP integration', () => {
         expect(JSON.parse(await webSearchTool.execute({ query: 'fixture' }, context()))).toEqual([]);
         expect(calls).toHaveLength(1);
     });
-    it.each([401, 429, 500])('contains provider failure %i without raw errors or unrelated fallback', async code => {
+    it.each([302, 401, 429, 500])('contains provider failure %i without raw errors or unrelated fallback', async code => {
         fixture(); status = code; payload = { error: KEY };
         await expect(webSearchTool.execute({ query: 'fixture' }, context())).rejects.toThrow('Context search failed');
+        expect(calls).toHaveLength(1);
+    });
+    it('honors its deadline through the response body', async () => {
+        fixture(); delay = 50;
+        await expect(webSearchTool.execute({ query: 'fixture', timeout: 10 }, context())).rejects.toThrow('Context search failed');
         expect(calls).toHaveLength(1);
     });
     it.each([{}, { results: null }, { results: [null] }, { results: [{ title: 'x', url: 'javascript:bad' }] }])('rejects malformed provider shape %j', async data => {
