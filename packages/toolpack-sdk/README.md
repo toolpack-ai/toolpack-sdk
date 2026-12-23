@@ -1279,7 +1279,7 @@ The `web.search` tool supports multiple search backends with automatic fallback:
 
 1. **Tavily** (recommended) — set `tavilyApiKey` in config. Free tier: 1000 searches/month.
 2. **Brave Search** — set `braveApiKey` in config. Free tier: 2000 queries/month.
-3. **Context.dev** — set `toolsConfig.additionalConfigurations.webSearch.contextDevApiKey` explicitly (for example, from `process.env.CONTEXT_DEV_API_KEY`). Returns query-relevant Highlights, falling back to descriptions. Requires a Context account and credits; `include_answer` and `freshness` are not supported. Empty or blank keys disable this provider.
+3. **Context.dev** — set `toolsConfig.additionalConfigurations.webSearch.contextDevApiKey` explicitly (for example, from `process.env.CONTEXT_DEV_API_KEY`). Returns query-relevant Highlights, falling back to descriptions. Requires a Context account and credits; `include_answer` and `freshness` are not supported. Result counts above 100 are capped at 100. Empty or blank keys disable this provider.
 4. **DuckDuckGo Lite** — built-in fallback, no API key needed (may be rate-limited).
 
 Context errors stop the search rather than sending the query to another provider. Tavily and Brave retain precedence when configured. Configuration-file helpers save credentials as plaintext; prefer programmatic configuration backed by your secret store.

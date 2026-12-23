@@ -14,7 +14,7 @@ export const parameters: ToolParameters = {
         },
         max_results: {
             type: 'integer',
-            description: 'Maximum number of results to return (default: 5)',
+            description: 'Maximum number of results to return (default: 5; Context.dev caps at 100)',
             default: 5,
         },
         timeout: {

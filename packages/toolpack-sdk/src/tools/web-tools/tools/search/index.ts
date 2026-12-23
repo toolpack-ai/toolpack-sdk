@@ -72,7 +72,7 @@ async function searchContext(args: Record<string, any>, apiKey: unknown, ctx?: T
     }
     const requestedLimit = args.max_results ?? 5;
     if (!Number.isInteger(requestedLimit) || requestedLimit < 1) {
-        throw new Error('Context search count must be an integer between 1 and 100');
+        throw new Error('Context search count must be a positive integer');
     }
     const limit = Math.min(requestedLimit, 100);
     const controller = new AbortController();
