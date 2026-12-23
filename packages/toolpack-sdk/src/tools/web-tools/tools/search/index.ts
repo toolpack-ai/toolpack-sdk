@@ -70,18 +70,27 @@ async function searchContext(args: Record<string, any>, apiKey: unknown, ctx?: T
     if (typeof apiKey !== 'string' || apiKey.includes('${')) {
         throw new Error('Context search key must be a resolved string');
     }
-    const limit = args.max_results ?? 5;
-    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+    const requestedLimit = args.max_results ?? 5;
+    if (!Number.isInteger(requestedLimit) || requestedLimit < 1) {
         throw new Error('Context search count must be an integer between 1 and 100');
     }
+    const limit = Math.min(requestedLimit, 100);
+    const controller = new AbortController();
+    const abortFromParent = () => controller.abort(ctx?.signal?.reason);
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-        const deadline = AbortSignal.timeout(args.timeout || 30000);
+        const requestedTimeout = Number(args.timeout);
+        const timeoutMs = Number.isInteger(requestedTimeout) && requestedTimeout > 0 && requestedTimeout <= 2147483647
+            ? requestedTimeout : 30000;
+        timer = setTimeout(() => controller.abort(), timeoutMs);
+        if (ctx?.signal?.aborted) abortFromParent();
+        else ctx?.signal?.addEventListener('abort', abortFromParent, { once: true });
         const response = await fetch('https://api.context.dev/v1/search', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey.trim()}` },
             body: JSON.stringify({ query: args.query, index: { id: 'web', highlights: {} }, limit }),
             redirect: 'error',
-            signal: ctx?.signal ? AbortSignal.any([deadline, ctx.signal]) : deadline,
+            signal: controller.signal,
         });
         if (!response.ok) {
             await response.body?.cancel();
@@ -106,6 +115,9 @@ async function searchContext(args: Record<string, any>, apiKey: unknown, ctx?: T
         return JSON.stringify(results, null, 2);
     } catch {
         throw new Error('Context search failed');
+    } finally {
+        clearTimeout(timer);
+        ctx?.signal?.removeEventListener('abort', abortFromParent);
     }
 }
 
