@@ -1,7 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { ToolsConfig, DEFAULT_TOOLS_CONFIG } from "./types.js";
-import { logDebug } from '../providers/provider-logger.js';
 import { McpToolsConfig } from './mcp-tools/index.js';
 import type { HitlConfig } from '../providers/config.js';
 
@@ -47,7 +46,6 @@ export function loadToolsConfig(basePath?: string): ToolsConfig {
     const fullConfig = loadFullConfig(basePath);
     // Read from tools section, or fall back to root-level for backward compat
     const mergedConfig = mergeWithDefaults(fullConfig.tools || fullConfig as any);
-    logDebug(JSON.stringify(mergedConfig ?? {}));
     return mergedConfig;
 }
 

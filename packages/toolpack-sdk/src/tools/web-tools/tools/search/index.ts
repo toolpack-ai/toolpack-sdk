@@ -66,6 +66,61 @@ function mapFreshnessToBrave(freshness?: string): string {
     }
 }
 
+async function searchContext(args: Record<string, any>, apiKey: unknown, ctx?: ToolContext): Promise<string> {
+    if (typeof apiKey !== 'string' || apiKey.includes('${')) {
+        throw new Error('Context search key must be a resolved string');
+    }
+    const requestedLimit = args.max_results ?? 5;
+    if (!Number.isInteger(requestedLimit) || requestedLimit < 1) {
+        throw new Error('Context search count must be a positive integer');
+    }
+    const limit = Math.min(requestedLimit, 100);
+    const controller = new AbortController();
+    const abortFromParent = () => controller.abort(ctx?.signal?.reason);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        const requestedTimeout = Number(args.timeout);
+        const timeoutMs = Number.isInteger(requestedTimeout) && requestedTimeout > 0 && requestedTimeout <= 2147483647
+            ? requestedTimeout : 30000;
+        timer = setTimeout(() => controller.abort(), timeoutMs);
+        if (ctx?.signal?.aborted) abortFromParent();
+        else ctx?.signal?.addEventListener('abort', abortFromParent, { once: true });
+        const response = await fetch('https://api.context.dev/v1/search', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey.trim()}` },
+            body: JSON.stringify({ query: args.query, index: { id: 'web', highlights: {} }, limit }),
+            redirect: 'error',
+            signal: controller.signal,
+        });
+        if (!response.ok) {
+            await response.body?.cancel();
+            throw new Error('Context search failed');
+        }
+        const data = await response.json() as any;
+        if (!Array.isArray(data?.results)) throw new Error('Context search failed');
+        const results: SearchResult[] = data.results.slice(0, limit).map((result: any) => {
+            if (typeof result?.title !== 'string' || typeof result.url !== 'string' ||
+                (result.description != null && typeof result.description !== 'string') ||
+                (result.highlights != null && (!Array.isArray(result.highlights) || result.highlights.some((text: unknown) => typeof text !== 'string')))) {
+                throw new Error('Context search failed');
+            }
+            const url = new URL(result.url);
+            if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('Context search failed');
+            return {
+                title: result.title,
+                link: result.url,
+                snippet: result.highlights?.join('\n').trim() || result.description || '',
+            };
+        });
+        return JSON.stringify(results, null, 2);
+    } catch {
+        throw new Error('Context search failed');
+    } finally {
+        clearTimeout(timer);
+        ctx?.signal?.removeEventListener('abort', abortFromParent);
+    }
+}
+
 async function execute(args: Record<string, any>, ctx?: ToolContext): Promise<string> {
     const query = args.query as string;
     const maxResults = (args.max_results || 5) as number;
@@ -231,6 +286,11 @@ async function execute(args: Record<string, any>, ctx?: ToolContext): Promise<st
         } catch (e) {
             logWarn(`[web.search] Brave search failed, falling back: ${e}`);
         }
+    }
+
+    const contextApiKey = ctx?.config?.webSearch?.contextDevApiKey;
+    if (contextApiKey != null && (typeof contextApiKey !== 'string' || contextApiKey.trim())) {
+        return searchContext(args, contextApiKey, ctx);
     }
 
     // 3. Final Fallback to DuckDuckGo Lite HTTP

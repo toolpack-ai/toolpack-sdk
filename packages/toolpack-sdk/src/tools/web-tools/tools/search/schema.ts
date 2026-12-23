@@ -2,7 +2,7 @@ import { ToolParameters } from '../../../types.js';
 
 export const name = 'web.search';
 export const displayName = 'Search';
-export const description = 'Search the web using multiple providers (Tavily, Brave, DuckDuckGo Lite) with automatic fallback. Supports real-time results via freshness parameter and AI-generated answers. Configure API keys via environment variables (TOOLPACK_TAVILY_API_KEY, TOOLPACK_BRAVE_API_KEY) or toolpack.config.json for best results.';
+export const description = 'Search the web using multiple providers (Tavily, Brave, Context.dev, DuckDuckGo Lite) with automatic fallback. Supports real-time results via freshness parameter and AI-generated answers. Configure API keys via environment variables (TOOLPACK_TAVILY_API_KEY, TOOLPACK_BRAVE_API_KEY) or toolpack.config.json for best results. Context.dev uses an explicit contextDevApiKey in per-run tools configuration and returns search excerpts without an AI answer or freshness filter.';
 export const category = 'web';
 
 export const parameters: ToolParameters = {
@@ -14,7 +14,7 @@ export const parameters: ToolParameters = {
         },
         max_results: {
             type: 'integer',
-            description: 'Maximum number of results to return (default: 5)',
+            description: 'Maximum number of results to return (default: 5; Context.dev caps at 100)',
             default: 5,
         },
         timeout: {
